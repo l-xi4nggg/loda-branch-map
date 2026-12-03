@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="" />
 
-  <link rel="stylesheet" href="./styles.css?v=20261117" />
+  <link rel="stylesheet" href="./styles.css?v=20261203" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -93,6 +93,8 @@
           <button id="btnCancelPick" type="button" class="mini-cancel">取消</button>
         </div>
 
+        <div id="nearStrip" class="near-strip hidden"></div>
+
         <!-- Step 1: Non-blocking Bottom Mini Bar -->
         <div id="miniBar" class="mini-bar hidden" role="region" aria-label="Selected branch summary">
           <div class="mini-bar-main" id="miniBarClickable">
@@ -147,6 +149,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
-  <script src="./app.js?v=20261117"></script>
+  <script src="./app.js?v=20261203"></script>
 </body>
 </html>

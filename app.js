@@ -18,6 +18,7 @@
       branchCount: (n, total) => (n === total ? `共 ${n} 个站点` : `显示 ${n} / ${total} 个站点`),
       subSummary: (n, provCount) => `${n} 个网点 · ${provCount} 个省市`,
       refActive: '已按距离排序',
+      nearby: '附近站点',
       clearRef: '清除定位',
       noResults: '没有匹配的门店，请尝试调整省份或搜索关键词。',
       noCoord: '暂无坐标',
@@ -55,6 +56,7 @@
       branchCount: (n, total) => (n === total ? `សរុប ${n} សាខា` : `បង្ហាញ ${n} / ${total} សាខា`),
       subSummary: (n, provCount) => `${n} សាខា · ${provCount} ខេត្ត/រាជធានី`,
       refActive: 'តម្រៀបតាមចម្ងាយ',
+      nearby: 'សាខាជិតៗ',
       clearRef: 'លុបទីតាំង',
       noResults: 'រកមិនឃើញសាខាដែលត្រូវគ្នាទេ។',
       noCoord: 'គ្មានកូអរដោនេ',
@@ -92,6 +94,7 @@
       branchCount: (n, total) => (n === total ? `${n} branches` : `${n} of ${total} branches`),
       subSummary: (n, provCount) => `${n} branches · ${provCount} provinces`,
       refActive: 'Sorted by distance',
+      nearby: 'Nearby',
       clearRef: 'Clear pin',
       noResults: 'No matching branches found.',
       noCoord: 'No coordinates',
@@ -128,8 +131,11 @@
     map: null,
     clusterGroup: null,
     markersById: new Map(),
-    refMarker: null
+    refMarker: null,
+    nearLayer: null,
+    nearList: []
   };
+  const NEAR_COUNT = 15;
 
   // DOM refs
   const el = {
@@ -174,7 +180,8 @@
     lightboxImg: document.getElementById('lightboxImg'),
     lightboxCaption: document.getElementById('lightboxCaption'),
     btnCloseLightbox: document.getElementById('btnCloseLightbox'),
-    toast: document.getElementById('toast')
+    toast: document.getElementById('toast'),
+    nearStrip: document.getElementById('nearStrip')
   };
 
   function escapeHtml(str) {
@@ -299,6 +306,7 @@
       state.clusterGroup = L.layerGroup();
     }
     state.map.addLayer(state.clusterGroup);
+    state.nearLayer = L.layerGroup().addTo(state.map);
 
     state.map.on('click', (e) => {
       if (!state.pickMode) return;
@@ -624,16 +632,7 @@
       setMobileView('map');
     }
 
-    if (hasValidCoord(branch) && state.map) {
-      const marker = state.markersById.get(branch._uid);
-      if (marker && typeof state.clusterGroup.zoomToShowLayer === 'function') {
-        state.clusterGroup.zoomToShowLayer(marker, () => {
-          state.map.flyTo([branch.lat, branch.lon], Math.max(state.map.getZoom(), 15), { duration: 0.45 });
-        });
-      } else {
-        state.map.flyTo([branch.lat, branch.lon], 15, { duration: 0.45 });
-      }
-    }
+    showNearby(branch);
 
     renderMiniBar(branch);
   }
@@ -661,11 +660,91 @@
     }
 
     el.miniBar.classList.remove('hidden');
+    renderNearStrip(branch);
+  }
+
+  // Nearby: when a branch is selected, show it plus its nearest NEAR_COUNT branches
+  function computeNearby(branch) {
+    if (!hasValidCoord(branch)) return [];
+    return state.branches
+      .filter((b) => b._uid !== branch._uid && hasValidCoord(b))
+      .map((b) => ({ b, d: haversineKm(branch.lat, branch.lon, b.lat, b.lon) }))
+      .sort((x, y) => x.d - y.d)
+      .slice(0, NEAR_COUNT);
+  }
+
+  function showNearby(branch) {
+    if (!state.map || !state.nearLayer) return;
+    state.nearLayer.clearLayers();
+    state.nearList = computeNearby(branch);
+    if (!hasValidCoord(branch)) {
+      if (!state.map.hasLayer(state.clusterGroup)) state.map.addLayer(state.clusterGroup);
+      return;
+    }
+    if (state.map.hasLayer(state.clusterGroup)) state.map.removeLayer(state.clusterGroup);
+    state.nearList.forEach((x, i) => {
+      const m = L.marker([x.b.lat, x.b.lon], {
+        icon: L.divIcon({
+          className: 'custom-pin',
+          html: `<div class="near-pin">${i + 1}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        }),
+        zIndexOffset: 500 - i
+      });
+      m.bindTooltip(`${i + 1}. ${escapeHtml(getBranchTitle(x.b))} · ${formatDistance(x.d)}`, { direction: 'top', offset: [0, -10] });
+      m.on('click', () => selectBranchStep1(x.b, false));
+      state.nearLayer.addLayer(m);
+    });
+    const sel = L.marker([branch.lat, branch.lon], { icon: createPinIcon(branch, true), zIndexOffset: 1000 });
+    sel.on('click', () => openDetailModal(branch));
+    state.nearLayer.addLayer(sel);
+    const pts = [[branch.lat, branch.lon]].concat(state.nearList.map((x) => [x.b.lat, x.b.lon]));
+    const mobile = window.innerWidth <= 820;
+    state.map.fitBounds(L.latLngBounds(pts), {
+      paddingTopLeft: [30, 40],
+      paddingBottomRight: [30, mobile ? 190 : 170],
+      maxZoom: 15,
+      animate: true
+    });
+  }
+
+  function hideNearby() {
+    state.nearList = [];
+    if (state.nearLayer) state.nearLayer.clearLayers();
+    if (state.map && state.clusterGroup && !state.map.hasLayer(state.clusterGroup)) state.map.addLayer(state.clusterGroup);
+    if (el.nearStrip) el.nearStrip.classList.add('hidden');
+  }
+
+  function renderNearStrip(branch) {
+    if (!el.nearStrip) return;
+    const t = I18N[state.lang];
+    if (!state.nearList.length) {
+      el.nearStrip.classList.add('hidden');
+      return;
+    }
+    el.nearStrip.innerHTML =
+      `<span class="near-title">${escapeHtml(t.nearby)} ${state.nearList.length}</span>` +
+      state.nearList
+        .map(
+          (x, i) =>
+            `<button type="button" class="near-chip" data-uid="${escapeHtml(x.b._uid)}"><b>${i + 1}</b> ${escapeHtml(getBranchTitle(x.b))} <span>${formatDistance(x.d)}</span></button>`
+        )
+        .join('');
+    el.nearStrip.querySelectorAll('.near-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const b = state.branches.find((x) => x._uid === btn.getAttribute('data-uid'));
+        if (b) selectBranchStep1(b, false);
+      });
+    });
+    el.nearStrip.scrollLeft = 0;
+    el.nearStrip.classList.remove('hidden');
   }
 
   function closeMiniBar() {
     state.selectedId = null;
     el.miniBar.classList.add('hidden');
+    hideNearby();
     updateMarkerHighlights();
     el.branchList.querySelectorAll('.branch-card.selected').forEach((c) => c.classList.remove('selected'));
   }
@@ -854,6 +933,7 @@
     });
 
     el.searchInput.addEventListener('input', () => {
+      if (state.selectedId) closeMiniBar();
       state.search = el.searchInput.value;
       el.btnClearSearch.classList.toggle('hidden', !state.search);
       applyFilters(false);
