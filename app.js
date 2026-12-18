@@ -13,7 +13,8 @@
       cancel: '取消',
       tabMap: '地图',
       tabList: '门店列表',
-      searchPlaceholder: '搜索仓库名称 / 仓库编码…',
+      searchPlaceholder: '名称、仓库编码、业务员或电话…',
+      clearSearch: '清空搜索',
       allProvinces: '全部省份',
       branchCount: (n, total) => (n === total ? `共 ${n} 个站点` : `显示 ${n} / ${total} 个站点`),
       subSummary: (n, provCount) => `${n} 个网点 · ${provCount} 个省市`,
@@ -51,7 +52,8 @@
       cancel: 'បោះបង់',
       tabMap: 'ផែនទី',
       tabList: 'បញ្ជីសាខា',
-      searchPlaceholder: 'ស្វែងរកឈ្មោះឃ្លាំង / លេខឃ្លាំង…',
+      searchPlaceholder: 'ឈ្មោះ កូដ ភ្នាក់ងារ ឬទូរស័ព្ទ…',
+      clearSearch: 'សម្អាតការស្វែងរក',
       allProvinces: 'ខេត្ត/ក្រុងទាំងអស់',
       branchCount: (n, total) => (n === total ? `សរុប ${n} សាខា` : `បង្ហាញ ${n} / ${total} សាខា`),
       subSummary: (n, provCount) => `${n} សាខា · ${provCount} ខេត្ត/រាជធានី`,
@@ -89,7 +91,8 @@
       cancel: 'Cancel',
       tabMap: 'Map',
       tabList: 'Branches',
-      searchPlaceholder: 'Search warehouse name / code…',
+      searchPlaceholder: 'Name, code, salesperson or phone…',
+      clearSearch: 'Clear search',
       allProvinces: 'All Provinces',
       branchCount: (n, total) => (n === total ? `${n} branches` : `${n} of ${total} branches`),
       subSummary: (n, provCount) => `${n} branches · ${provCount} provinces`,
@@ -109,7 +112,7 @@
       locateFail: 'Location unavailable. Try "Pick Point" on map.',
       labels: {
         contact: 'Contact',
-        salesman: 'Saleman',
+        salesman: 'Salesperson',
         mapLink: 'Map Link',
         coords: 'Coordinates',
         postal: 'Postal Code',
@@ -244,7 +247,7 @@
   }
 
   function getMapsUrl(b) {
-    if (b.maps_url && b.maps_url.trim()) return b.maps_url.trim();
+    if (/^https:\/\//i.test(b.maps_url)) return b.maps_url.trim();
     if (hasValidCoord(b)) {
       return `https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lon}`;
     }
@@ -387,7 +390,7 @@
   function fitInitialBounds() {
     const coords = state.branches.filter(hasValidCoord).map((b) => [b.lat, b.lon]);
     if (coords.length > 0 && state.map) {
-      state.map.fitBounds(L.latLngBounds(coords), { padding: [30, 30], maxZoom: 12 });
+      state.map.fitBounds(L.latLngBounds(coords), { padding: [30, 30], maxZoom: 12, animate: false });
     }
   }
 
@@ -452,26 +455,32 @@
             state.selectedProvinces.add(key);
           }
         }
+        if (state.selectedId) closeMiniBar();
         renderProvinceChips();
         applyFilters(true);
       });
     });
   }
 
+  // Match the Agency App's BranchData.matches without importing its catalog.
+  const clean = s => String(s || '').normalize().replace(/[\s\u200b-\u200d\ufeff]/g, '').toLowerCase();
+
+  function matches(b, q) {
+    if (!q) return true;
+    if (/^\d+$/.test(q)) {
+      if (q.length >= 6) return clean(b.phone).includes(q);
+      return !!b.code && clean(b.code).replace(/^0+/, '') === q.replace(/^0+/, '');
+    }
+    return [b.name_zh, b.name_km, b.salesman, b.phone].some(v => clean(v).includes(q));
+  }
+
   function applyFilters(refitMap = false) {
-    const q = state.search.trim().toLowerCase();
+    const q = clean(state.search);
     let list = state.branches.filter((b) => {
       if (state.selectedProvinces.size > 0 && !state.selectedProvinces.has(getProvinceKey(b))) {
         return false;
       }
-      if (!q) return true;
-      if (/^\d+$/.test(q)) {
-        return String(b.code || '').trim().replace(/^0+/, '') === q.replace(/^0+/, '');
-      }
-      const hay = [b.name_km, b.name_zh]
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(q) || hay.replace(/\s+/g, '').includes(q.replace(/\s+/g, ''));
+      return matches(b, q);
     });
 
     if (state.refPoint) {
@@ -499,7 +508,7 @@
     if (refitMap) {
       const coords = list.filter(hasValidCoord).map((b) => [b.lat, b.lon]);
       if (coords.length > 0 && state.map) {
-        state.map.fitBounds(L.latLngBounds(coords), { padding: [36, 36], maxZoom: 14 });
+        state.map.fitBounds(L.latLngBounds(coords), { padding: [36, 36], maxZoom: 14, animate: false });
       }
     }
   }
@@ -590,6 +599,7 @@
       const isActive = state.selectedId === b._uid;
       const marker = L.marker([b.lat, b.lon], {
         icon: createPinIcon(b, isActive),
+        title: getBranchTitle(b),
         zIndexOffset: isActive ? 1000 : 0
       });
 
@@ -691,6 +701,7 @@
     if (state.map.hasLayer(state.clusterGroup)) state.map.removeLayer(state.clusterGroup);
     state.nearList.forEach((x, i) => {
       const m = L.marker([x.b.lat, x.b.lon], {
+        title: getBranchTitle(x.b),
         icon: L.divIcon({
           className: 'custom-pin',
           html: `<div class="near-pin">${i + 1}</div>`,
@@ -703,7 +714,7 @@
       m.on('click', () => selectBranchStep1(x.b, false));
       state.nearLayer.addLayer(m);
     });
-    const sel = L.marker([branch.lat, branch.lon], { icon: createPinIcon(branch, true), zIndexOffset: 1000 });
+    const sel = L.marker([branch.lat, branch.lon], { title: getBranchTitle(branch), icon: createPinIcon(branch, true), zIndexOffset: 1000 });
     sel.on('click', () => openDetailModal(branch));
     state.nearLayer.addLayer(sel);
     const pts = [[branch.lat, branch.lon]].concat(state.nearList.map((x) => [x.b.lat, x.b.lon]));
@@ -712,7 +723,7 @@
       paddingTopLeft: [30, 40],
       paddingBottomRight: [30, mobile ? 190 : 170],
       maxZoom: 15,
-      animate: true
+      animate: false
     });
   }
 
@@ -731,7 +742,7 @@
       return;
     }
     el.nearStrip.innerHTML =
-      `<span class="near-title">${escapeHtml(t.nearby)} ${state.nearList.length}</span>` +
+      `<span class="near-title">${escapeHtml(t.nearby)}</span>` +
       state.nearList
         .map(
           (x, i) =>
@@ -895,7 +906,8 @@
     el.mapPane.classList.toggle('active-pane', view === 'map');
     el.sidebar.classList.toggle('active-pane', view === 'list');
     if (view === 'map' && state.map) {
-      setTimeout(() => state.map.invalidateSize(), 120);
+      // Measure the visible pane before a list selection fits its nearby markers.
+      state.map.invalidateSize({ pan: false });
     }
   }
 
@@ -919,6 +931,8 @@
     el.lblTabMap.textContent = t.tabMap;
     el.lblTabList.textContent = t.tabList;
     el.searchInput.placeholder = t.searchPlaceholder;
+    el.searchInput.setAttribute('aria-label', t.searchPlaceholder);
+    el.btnClearSearch.setAttribute('aria-label', t.clearSearch);
 
     renderProvinceChips();
     applyFilters(false);
@@ -943,7 +957,7 @@
       if (state.selectedId) closeMiniBar();
       state.search = el.searchInput.value;
       el.btnClearSearch.classList.toggle('hidden', !state.search);
-      applyFilters(false);
+      applyFilters(true);
     });
 
     el.btnClearSearch.addEventListener('click', () => {
