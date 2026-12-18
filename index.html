@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="" />
 
-  <link rel="stylesheet" href="./styles.css?v=20261203" />
+  <link rel="stylesheet" href="./styles.css?v=20261218" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -31,7 +31,7 @@
         <div class="brand-badge"><img src="./assets/loda-logo.png" alt="LODA" /></div>
         <div class="brand-text">
           <h1 id="brandTitle">LODA 门店地图</h1>
-          <span id="brandSub" class="brand-sub">正在加载网点数据…</span>
+          <span id="brandSub" class="brand-sub hidden"></span>
         </div>
       </div>
 
@@ -74,8 +74,7 @@
             <input id="searchInput" type="search" autocomplete="off" placeholder="ស្វែងរកឈ្មោះឃ្លាំង / លេខឃ្លាំង…" />
             <button id="btnClearSearch" class="clear-btn hidden" type="button" aria-label="Clear search">✕</button>
           </div>
-          <div class="list-meta">
-            <span id="resultCount">0 个站点</span>
+          <div id="listMeta" class="list-meta hidden">
             <span id="refStatus" class="ref-status hidden"></span>
           </div>
         </div>
@@ -149,6 +148,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
-  <script src="./app.js?v=20261203"></script>
+  <script src="./app.js?v=20261218"></script>
 </body>
 </html>
