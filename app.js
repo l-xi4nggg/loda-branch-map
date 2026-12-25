@@ -13,7 +13,8 @@
       cancel: '取消',
       tabMap: '地图',
       tabList: '门店列表',
-      searchPlaceholder: '名称、仓库编码、业务员或电话…',
+      search: '搜索网点',
+      searchPlaceholder: '搜索网点名称、编码、业务员或电话',
       clearSearch: '清空搜索',
       allProvinces: '全部省份',
       branchCount: (n, total) => (n === total ? `共 ${n} 个站点` : `显示 ${n} / ${total} 个站点`),
@@ -52,6 +53,7 @@
       cancel: 'បោះបង់',
       tabMap: 'ផែនទី',
       tabList: 'បញ្ជីសាខា',
+      search: 'ស្វែងរកសាខា',
       searchPlaceholder: 'ឈ្មោះ កូដ ភ្នាក់ងារ ឬទូរស័ព្ទ…',
       clearSearch: 'សម្អាតការស្វែងរក',
       allProvinces: 'ខេត្ត/ក្រុងទាំងអស់',
@@ -91,7 +93,8 @@
       cancel: 'Cancel',
       tabMap: 'Map',
       tabList: 'Branches',
-      searchPlaceholder: 'Name, code, salesperson or phone…',
+      search: 'Search branches',
+      searchPlaceholder: 'Name, code, agent or phone…',
       clearSearch: 'Clear search',
       allProvinces: 'All Provinces',
       branchCount: (n, total) => (n === total ? `${n} branches` : `${n} of ${total} branches`),
@@ -158,6 +161,9 @@
     lblTabList: document.getElementById('lblTabList'),
     sidebar: document.getElementById('sidebar'),
     mapPane: document.getElementById('mapPane'),
+    branchSearch: document.getElementById('branchSearch'),
+    btnSearch: document.getElementById('btnSearch'),
+    mapSearchStatus: document.getElementById('mapSearchStatus'),
     searchInput: document.getElementById('searchInput'),
     btnClearSearch: document.getElementById('btnClearSearch'),
     listMeta: document.getElementById('listMeta'),
@@ -379,7 +385,7 @@
       const data = await res.json();
       state.branches = normalizeBranches(data);
       renderAll();
-      fitInitialBounds();
+      fitFilteredBounds();
     } catch (err) {
       el.brandSub.textContent = I18N[state.lang].waitData;
       el.brandSub.classList.remove('hidden');
@@ -387,10 +393,11 @@
     }
   }
 
-  function fitInitialBounds() {
-    const coords = state.branches.filter(hasValidCoord).map((b) => [b.lat, b.lon]);
-    if (coords.length > 0 && state.map) {
-      state.map.fitBounds(L.latLngBounds(coords), { padding: [30, 30], maxZoom: 12, animate: false });
+  function fitFilteredBounds() {
+    if (!state.map || !el.mapPane.clientWidth) return;
+    const coords = state.filtered.filter(hasValidCoord).map(b => [b.lat, b.lon]);
+    if (coords.length) {
+      state.map.fitBounds(L.latLngBounds(coords), { padding: [36, 36], maxZoom: 14, animate: false });
     }
   }
 
@@ -505,12 +512,8 @@
     renderMarkers();
     updateMetaText();
 
-    if (refitMap) {
-      const coords = list.filter(hasValidCoord).map((b) => [b.lat, b.lon]);
-      if (coords.length > 0 && state.map) {
-        state.map.fitBounds(L.latLngBounds(coords), { padding: [36, 36], maxZoom: 14, animate: false });
-      }
-    }
+    el.mapSearchStatus.textContent = state.branches.length && !list.length ? I18N[state.lang].noResults : '';
+    if (refitMap) fitFilteredBounds();
   }
 
   function updateMetaText() {
@@ -908,6 +911,7 @@
     if (view === 'map' && state.map) {
       // Measure the visible pane before a list selection fits its nearby markers.
       state.map.invalidateSize({ pan: false });
+      if (!state.selectedId) fitFilteredBounds();
     }
   }
 
@@ -930,6 +934,7 @@
     el.btnCancelPick.textContent = t.cancel;
     el.lblTabMap.textContent = t.tabMap;
     el.lblTabList.textContent = t.tabList;
+    el.btnSearch.setAttribute('aria-label', t.search);
     el.searchInput.placeholder = t.searchPlaceholder;
     el.searchInput.setAttribute('aria-label', t.searchPlaceholder);
     el.btnClearSearch.setAttribute('aria-label', t.clearSearch);
@@ -953,18 +958,33 @@
       btn.addEventListener('click', () => setLanguage(btn.getAttribute('data-lang')));
     });
 
-    el.searchInput.addEventListener('input', () => {
+    function updateSearch() {
       if (state.selectedId) closeMiniBar();
-      state.search = el.searchInput.value;
+      state.search = el.searchInput.value.replace(/[០-៩]/g, d => String(d.charCodeAt(0) - 0x17e0));
       el.btnClearSearch.classList.toggle('hidden', !state.search);
+      el.branchList.scrollTop = 0;
       applyFilters(true);
+    }
+
+    el.searchInput.addEventListener('input', updateSearch);
+    el.branchSearch.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!state.search.trim() || !state.filtered.length) {
+        el.searchInput.focus();
+        return;
+      }
+      el.searchInput.blur();
+      if (state.filtered.length === 1) {
+        selectBranchStep1(state.filtered[0], true);
+      } else if (window.innerWidth <= 820) {
+        setMobileView('list');
+      }
     });
 
     el.btnClearSearch.addEventListener('click', () => {
-      state.search = '';
       el.searchInput.value = '';
-      el.btnClearSearch.classList.add('hidden');
-      applyFilters(false);
+      updateSearch();
+      el.searchInput.focus();
     });
 
     el.btnLocate.addEventListener('click', () => {

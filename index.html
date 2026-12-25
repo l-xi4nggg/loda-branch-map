@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="" />
 
-  <link rel="stylesheet" href="./styles.css?v=20261218" />
+  <link rel="stylesheet" href="./styles.css?v=20261225-search" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -66,25 +66,29 @@
 
     <!-- Main Workspace -->
     <main class="workspace">
-      <!-- Left Sidebar List -->
-      <aside id="sidebar" class="sidebar">
-        <div class="search-wrap">
-          <div class="search-box">
-            <span class="search-icon">🔍</span>
-            <input id="searchInput" type="search" autocomplete="off" placeholder="ឈ្មោះ កូដ ភ្នាក់ងារ ឬទូរស័ព្ទ…" />
-            <button id="btnClearSearch" class="clear-btn hidden" type="button" aria-label="សម្អាតការស្វែងរក">✕</button>
-          </div>
-          <div id="listMeta" class="list-meta hidden">
-            <span id="refStatus" class="ref-status hidden"></span>
-          </div>
+      <div class="search-wrap">
+        <form id="branchSearch" class="search-box" role="search">
+          <input id="searchInput" type="search" autocomplete="off" enterkeyhint="search" placeholder="ឈ្មោះ កូដ ភ្នាក់ងារ ឬទូរស័ព្ទ…" />
+          <button id="btnClearSearch" class="clear-btn hidden" type="button" aria-label="សម្អាតការស្វែងរក">✕</button>
+          <button id="btnSearch" type="submit" class="search-submit" aria-label="ស្វែងរកសាខា">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>
+            </svg>
+          </button>
+        </form>
+        <div id="listMeta" class="list-meta hidden">
+          <span id="refStatus" class="ref-status hidden"></span>
         </div>
+      </div>
 
+      <aside id="sidebar" class="sidebar">
         <div id="branchList" class="branch-list"></div>
       </aside>
 
       <!-- Map Viewport -->
       <section id="mapPane" class="map-pane active-pane">
         <div id="map"></div>
+        <div id="mapSearchStatus" class="map-search-status" role="status"></div>
 
         <!-- Pick Mode Banner -->
         <div id="pickBanner" class="pick-banner hidden">
@@ -148,6 +152,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
-  <script src="./app.js?v=20261218-773"></script>
+  <script src="./app.js?v=20261225-search"></script>
 </body>
 </html>
