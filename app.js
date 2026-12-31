@@ -131,6 +131,7 @@
     selectedProvinces: new Set(), // empty = all
     search: '',
     selectedId: null,
+    detailId: null,
     refPoint: null, // { lat, lon }
     pickMode: false,
     mobileView: 'map',
@@ -562,7 +563,7 @@
         const postalHtml = b.postal_code ? `<span class="tag-pill">${escapeHtml(b.postal_code)}</span>` : '';
 
         return `
-          <div class="branch-card ${selected}" data-uid="${escapeHtml(b._uid)}">
+          <div tabindex="0" role="button" class="branch-card ${selected}" data-uid="${escapeHtml(b._uid)}">
             <div class="card-avatar">${renderAvatarHtml(b)}</div>
             <div class="card-info">
               <div class="card-title-row">
@@ -582,6 +583,12 @@
 
     el.branchList.innerHTML = html;
     el.branchList.querySelectorAll('.branch-card').forEach((card) => {
+      card.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          card.click();
+        }
+      });
       card.addEventListener('click', () => {
         const uid = card.getAttribute('data-uid');
         const branch = state.filtered.find((x) => x._uid === uid) || state.branches.find((x) => x._uid === uid);
@@ -640,6 +647,11 @@
 
   // Step 1: Fly/focus on marker, highlight, show non-blocking bottom mini bar (no popup!)
   function selectBranchStep1(branch, switchMobileToMap = false) {
+    if (!state.map || !hasValidCoord(branch)) {
+      closeMiniBar();
+      openDetailModal(branch);
+      return;
+    }
     state.selectedId = branch._uid;
     updateMarkerHighlights();
 
@@ -693,7 +705,7 @@
       .slice(0, NEAR_COUNT);
   }
 
-  function showNearby(branch) {
+  function showNearby(branch, refit = true) {
     if (!state.map || !state.nearLayer) return;
     state.nearLayer.clearLayers();
     state.nearList = computeNearby(branch);
@@ -720,6 +732,7 @@
     const sel = L.marker([branch.lat, branch.lon], { title: getBranchTitle(branch), icon: createPinIcon(branch, true), zIndexOffset: 1000 });
     sel.on('click', () => openDetailModal(branch));
     state.nearLayer.addLayer(sel);
+    if (!refit) return;
     const pts = [[branch.lat, branch.lon]].concat(state.nearList.map((x) => [x.b.lat, x.b.lon]));
     const mobile = window.innerWidth <= 820;
     state.map.fitBounds(L.latLngBounds(pts), {
@@ -772,6 +785,7 @@
 
   // Step 2: Open full detail modal
   function openDetailModal(branch) {
+    state.detailId = branch._uid;
     const t = I18N[state.lang];
     const title = getBranchTitle(branch);
     el.detailProvinceBadge.textContent = getProvinceLabel(branch);
@@ -846,6 +860,7 @@
   }
 
   function closeDetailModal() {
+    state.detailId = null;
     el.detailModal.classList.add('hidden');
   }
 
@@ -922,6 +937,7 @@
       b.classList.toggle('active', b.getAttribute('data-lang') === lang);
     });
     renderAll();
+    state.map?.invalidateSize({ pan: false });
   }
 
   function renderAll() {
@@ -946,9 +962,15 @@
       const sel = state.branches.find((b) => b._uid === state.selectedId);
       if (sel) {
         renderMiniBar(sel);
-        if (!el.detailModal.classList.contains('hidden')) {
-          openDetailModal(sel);
-        }
+        showNearby(sel, false);
+      }
+    }
+    if (state.detailId) {
+      const branch = state.branches.find((b) => b._uid === state.detailId);
+      if (!branch) return closeDetailModal();
+      openDetailModal(branch);
+      if (!el.lightbox.classList.contains('hidden')) {
+        el.lightboxImg.alt = el.lightboxCaption.textContent = getBranchTitle(branch);
       }
     }
   }
@@ -996,7 +1018,7 @@
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           setReferencePoint(pos.coords.latitude, pos.coords.longitude);
-          if (state.map) state.map.setView([pos.coords.latitude, pos.coords.longitude], 13);
+          if (window.innerWidth <= 820) setMobileView('map');
         },
         () => {
           el.btnLocate.classList.remove('active');

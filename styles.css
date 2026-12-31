@@ -394,6 +394,11 @@ html[lang="en"] textarea {
   transition: all 0.15s ease;
 }
 
+button:focus-visible, a:focus-visible, .branch-card:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: -3px;
+}
+
 .branch-card:hover {
   border-color: #93c5fd;
   background: #f8fbff;
